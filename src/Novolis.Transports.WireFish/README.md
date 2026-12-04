@@ -14,7 +14,7 @@ Live packet capture (SharpPcap) with `Novolis.Messaging.Channels` and hosted `IP
 dotnet add package Novolis.Transports.WireFish
 ```
 
-**Prerequisites:** [.NET 10 SDK](https://dotnet.microsoft.com/download) (`net10.0`), Npcap (Windows) or libpcap. Elevation may be required to start the Npcap service.
+**Prerequisites:** [.NET 11 SDK](https://dotnet.microsoft.com/download) (`net11.0`), Npcap (Windows) or libpcap. Elevation may be required to start the Npcap service.
 
 ## Quick start
 

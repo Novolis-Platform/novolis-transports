@@ -16,7 +16,7 @@ public static class QuicTransportCapabilities
 
     /// <summary>
     /// Gets whether native QUIC datagrams are available through this target
-    /// framework. .NET 10 exposes streams only.
+    /// framework. .NET 11 exposes streams only.
     /// </summary>
     public static bool SupportsDatagrams => false;
 
