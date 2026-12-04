@@ -13,7 +13,7 @@ provides:
 ## Install
 
 ```xml
-<PackageReference Include="Novolis.Transports.Discovery" Version="2026.1.*" />
+<PackageReference Include="Novolis.Transports.Discovery" Version="2027.0.*" />
 ```
 
 ## Quick start

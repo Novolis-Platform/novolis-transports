@@ -6,7 +6,7 @@ authenticate, create accounts, or implement a product protocol.
 ## Install
 
 ```xml
-<PackageReference Include="Novolis.Transports.Tailscale" Version="2026.1.*" />
+<PackageReference Include="Novolis.Transports.Tailscale" Version="2027.0.*" />
 ```
 
 ## Usage

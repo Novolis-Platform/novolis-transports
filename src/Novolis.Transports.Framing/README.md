@@ -6,7 +6,7 @@ no knowledge of the messages carried inside a frame.
 ## Install
 
 ```xml
-<PackageReference Include="Novolis.Transports.Framing" Version="2026.1.*" />
+<PackageReference Include="Novolis.Transports.Framing" Version="2027.0.*" />
 ```
 
 ## Usage

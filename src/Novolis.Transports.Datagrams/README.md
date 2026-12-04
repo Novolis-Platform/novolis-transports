@@ -7,7 +7,7 @@ consuming protocol.
 ## Install
 
 ```xml
-<PackageReference Include="Novolis.Transports.Datagrams" Version="2026.1.*" />
+<PackageReference Include="Novolis.Transports.Datagrams" Version="2027.0.*" />
 ```
 
 ## Usage

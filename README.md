@@ -82,7 +82,7 @@ transport security and must not be used for new or end-to-end protected traffic.
 ## Install
 
 ```bash
-dotnet add package Novolis.Http.Client --version 2026.1.*
+dotnet add package Novolis.Http.Client --version 2027.0.*
 ```
 
 ## Quick start
