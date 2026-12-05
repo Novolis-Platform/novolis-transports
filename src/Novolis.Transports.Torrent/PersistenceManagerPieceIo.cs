@@ -23,7 +23,7 @@ internal static class PersistenceManagerPieceIo
     }
 
     public static void WritePiece(
-        int pieceIndex,
+        long pieceIndex,
         long pieceLength,
         IEnumerable<TorrentFileInfo> declaredFiles,
         Dictionary<TorrentFileInfo, FileStream> openFiles,
@@ -38,7 +38,7 @@ internal static class PersistenceManagerPieceIo
     }
 
     private static void ReadPieceIntoBuffer(
-        int pieceIndex,
+        long pieceIndex,
         long pieceLength,
         Dictionary<TorrentFileInfo, FileStream> files,
         byte[] pieceData,
