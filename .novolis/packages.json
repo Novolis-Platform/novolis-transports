@@ -26,11 +26,15 @@
     },
     "Novolis.Transports.Tcp.Server": {
       "project": "src/Novolis.Transports.Tcp.Server/Novolis.Transports.Tcp.Server.csproj",
-      "paths": ["src/Novolis.Transports.Tcp.Server/**", "src/Novolis.Transports.Tcp.Cryptography/**", "Novolis.Transports.slnx"]
+      "paths": ["src/Novolis.Transports.Tcp.Server/**", "Novolis.Transports.slnx"]
     },
     "Novolis.Transports.Tcp.Client": {
       "project": "src/Novolis.Transports.Tcp.Client/Novolis.Transports.Tcp.Client.csproj",
-      "paths": ["src/Novolis.Transports.Tcp.Client/**", "src/Novolis.Transports.Tcp.Cryptography/**", "Novolis.Transports.slnx"]
+      "paths": ["src/Novolis.Transports.Tcp.Client/**", "Novolis.Transports.slnx"]
+    },
+    "Novolis.Transports.Tcp.Cryptography": {
+      "project": "src/Novolis.Transports.Tcp.Cryptography/Novolis.Transports.Tcp.Cryptography.csproj",
+      "paths": ["src/Novolis.Transports.Tcp.Cryptography/**", "Novolis.Transports.slnx"]
     },
     "Novolis.Transports.WireFish": {
       "project": "src/Novolis.Transports.WireFish/Novolis.Transports.WireFish.csproj",

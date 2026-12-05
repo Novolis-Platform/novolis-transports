@@ -13,7 +13,11 @@ authenticated AES-GCM envelopes above the delivery transport.
 
 ## Install
 
-Not published as a standalone NuGet package (`IsPackable=false`). Consumed transitively via `Novolis.Transports.Tcp.Client` / `.Server`.
+```bash
+dotnet add package Novolis.Transports.Tcp.Cryptography
+```
+
+`Novolis.Transports.Tcp.Client` and `Novolis.Transports.Tcp.Server` depend on this package.
 
 ## Quick start
 
