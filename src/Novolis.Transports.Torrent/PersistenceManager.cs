@@ -132,89 +132,10 @@ public sealed class PersistenceManager : IDisposable
     public byte[] Get(int pieceIndex)
     {
         pieceIndex.MustBeGreaterThanOrEqualTo(0);
-
-        long pieceStart;
-        long pieceEnd;
-        long torrentStartOffset = 0;
-        long torrentEndOffset;
-        long fileOffset;
-        byte[] pieceData;
-        var pieceOffset = 0;
-        var length = 0;
-
         this.CheckIfObjectIsDisposed();
 
         lock (this.locker)
-        {
-            // calculate length of the data read (it could be less than the specified piece length)
-            foreach (var file in this.files)
-            {
-                torrentEndOffset = torrentStartOffset + file.Key.Length;
-
-                pieceStart = (torrentStartOffset - torrentStartOffset % this.pieceLength) / this.pieceLength;
-
-                pieceEnd = (torrentEndOffset - torrentEndOffset % this.pieceLength) / this.pieceLength;
-                pieceEnd -= torrentEndOffset % this.pieceLength == 0 ? 1 : 0;
-
-                if (pieceIndex >= pieceStart &&
-                    pieceIndex <= pieceEnd)
-                {
-                    fileOffset = (pieceIndex - pieceStart) * this.pieceLength;
-                    fileOffset -= pieceIndex > pieceStart ? torrentStartOffset % this.pieceLength : 0;
-
-                    length += (int)Math.Min(this.pieceLength - length, file.Key.Length - fileOffset);
-                }
-                else if (pieceIndex < pieceStart)
-                {
-                    break;
-                }
-
-                torrentStartOffset += file.Key.Length;
-            }
-
-            if (length > 0)
-            {
-                pieceData = new byte[length];
-                torrentStartOffset = 0;
-                length = 0;
-
-                // read the piece
-                foreach (var file in this.files)
-                {
-                    torrentEndOffset = torrentStartOffset + file.Key.Length;
-
-                    pieceStart = (torrentStartOffset - torrentStartOffset % this.pieceLength) / this.pieceLength;
-
-                    pieceEnd = (torrentEndOffset - torrentEndOffset % this.pieceLength) / this.pieceLength;
-                    pieceEnd -= torrentEndOffset % this.pieceLength == 0 ? 1 : 0;
-
-                    if (pieceIndex >= pieceStart &&
-                        pieceIndex <= pieceEnd)
-                    {
-                        fileOffset = (pieceIndex - pieceStart) * this.pieceLength;
-                        fileOffset -= pieceIndex > pieceStart ? torrentStartOffset % this.pieceLength : 0;
-
-                        length = (int)Math.Min(this.pieceLength - pieceOffset, file.Key.Length - fileOffset);
-
-                        if (file.Key.Download) this.Read(file.Value, fileOffset, length, pieceData, pieceOffset);
-
-                        pieceOffset += length;
-                    }
-                    else if (pieceIndex < pieceStart)
-                    {
-                        break;
-                    }
-
-                    torrentStartOffset = torrentEndOffset;
-                }
-            }
-            else
-            {
-                throw new TorrentPersistanceException("File cannot be empty.");
-            }
-        }
-
-        return pieceData;
+            return PersistenceManagerPieceIo.ReadPiece(pieceIndex, this.pieceLength, this.files, this.Read);
     }
 
     /// <summary>
@@ -230,85 +151,10 @@ public sealed class PersistenceManager : IDisposable
         pieceLength.MustBeGreaterThan(0);
         pieceIndex.MustBeGreaterThanOrEqualTo(0);
         pieceData.CannotBeNullOrEmpty();
-
-        long pieceStart;
-        long pieceEnd;
-        long torrentStartOffset = 0;
-        long torrentEndOffset = 0;
-        long fileOffset;
-        var pieceOffset = 0;
-        var length = 0;
-
         this.CheckIfObjectIsDisposed();
 
         lock (this.locker)
-        {
-            // verify length of the data written
-            foreach (var file in files)
-            {
-                torrentEndOffset = torrentStartOffset + file.Length;
-
-                pieceStart = (torrentStartOffset - torrentStartOffset % pieceLength) / pieceLength;
-
-                pieceEnd = (torrentEndOffset - torrentEndOffset % pieceLength) / pieceLength;
-                pieceEnd -= torrentEndOffset % pieceLength == 0 ? 1 : 0;
-
-                if (pieceIndex >= pieceStart &&
-                    pieceIndex <= pieceEnd)
-                {
-                    fileOffset = (pieceIndex - pieceStart) * pieceLength;
-                    fileOffset -= pieceIndex > pieceStart ? torrentStartOffset % pieceLength : 0;
-
-                    length += (int)Math.Min(pieceLength - length, file.Length - fileOffset);
-                }
-                else if (pieceIndex < pieceStart)
-                {
-                    break;
-                }
-
-                torrentStartOffset = torrentEndOffset;
-            }
-
-            if (length == pieceData.Length)
-            {
-                torrentStartOffset = 0;
-                length = 0;
-
-                // write the piece
-                foreach (var file in this.files)
-                {
-                    torrentEndOffset = torrentStartOffset + file.Key.Length;
-
-                    pieceStart = (torrentStartOffset - torrentStartOffset % pieceLength) / pieceLength;
-
-                    pieceEnd = (torrentEndOffset - torrentEndOffset % pieceLength) / pieceLength;
-                    pieceEnd -= torrentEndOffset % pieceLength == 0 ? 1 : 0;
-
-                    if (pieceIndex >= pieceStart &&
-                        pieceIndex <= pieceEnd)
-                    {
-                        fileOffset = (pieceIndex - pieceStart) * pieceLength;
-                        fileOffset -= pieceIndex > pieceStart ? torrentStartOffset % pieceLength : 0;
-
-                        length = (int)Math.Min(pieceLength - pieceOffset, file.Key.Length - fileOffset);
-
-                        if (file.Key.Download) this.Write(file.Value, fileOffset, length, pieceData, pieceOffset);
-
-                        pieceOffset += length;
-                    }
-                    else if (pieceIndex < pieceStart)
-                    {
-                        break;
-                    }
-
-                    torrentStartOffset = torrentEndOffset;
-                }
-            }
-            else
-            {
-                throw new TorrentPersistanceException("Invalid length.");
-            }
-        }
+            PersistenceManagerPieceIo.WritePiece(pieceIndex, pieceLength, files, this.files, pieceData, this.Write);
     }
 
     /// <summary>
@@ -319,80 +165,15 @@ public sealed class PersistenceManager : IDisposable
     /// </returns>
     public PieceStatus[] Verify()
     {
-        var bitField = new PieceStatus[this.pieceHashes.Count()];
-        long pieceStart;
-        long pieceEnd;
-        long previousPieceIndex = 0;
-        long torrentStartOffset = 0;
-        long torrentEndOffset;
-        long fileOffset;
-        var pieceData = new byte[this.pieceLength];
-        var pieceOffset = 0;
-        var length = 0;
-        var ignore = false;
-        var download = false;
-
         this.CheckIfObjectIsDisposed();
 
         lock (this.locker)
-        {
-            foreach (var file in this.files)
-            {
-                torrentEndOffset = torrentStartOffset + file.Key.Length;
-
-                pieceStart = (torrentStartOffset - torrentStartOffset % this.pieceLength) / this.pieceLength;
-
-                pieceEnd = (torrentEndOffset - torrentEndOffset % this.pieceLength) / this.pieceLength;
-                pieceEnd -= torrentEndOffset % this.pieceLength == 0 ? 1 : 0;
-
-                Debug.WriteLine($"verifying file {file.Value.Name}");
-
-                for (var pieceIndex = pieceStart; pieceIndex <= pieceEnd; pieceIndex++)
-                {
-                    if (pieceIndex > previousPieceIndex)
-                    {
-                        bitField[previousPieceIndex] = this.GetStatus(ignore, download,
-                            this.pieceHashes.ElementAt((int)previousPieceIndex),
-                            pieceData.CalculateSha1Hash(0, pieceOffset).ToHexaDecimalString());
-
-                        previousPieceIndex = pieceIndex;
-                        pieceOffset = 0;
-                        ignore = false;
-                        download = false;
-                    }
-
-                    fileOffset = (pieceIndex - pieceStart) * this.pieceLength;
-                    fileOffset -= pieceIndex > pieceStart ? torrentStartOffset % this.pieceLength : 0;
-
-                    length = (int)Math.Min(this.pieceLength - pieceOffset, file.Key.Length - fileOffset);
-
-                    if (file.Key.Download)
-                    {
-                        this.Read(file.Value, fileOffset, length, pieceData, pieceOffset);
-
-                        download = true;
-                    }
-                    else
-                    {
-                        ignore = true;
-                    }
-
-                    ignore = ignore && !file.Key.Download;
-                    download = download || file.Key.Download;
-
-                    pieceOffset += length;
-                }
-
-                torrentStartOffset = torrentEndOffset;
-            }
-
-            // last piece
-            bitField[previousPieceIndex] = this.GetStatus(ignore, download,
-                this.pieceHashes.ElementAt((int)previousPieceIndex),
-                pieceData.CalculateSha1Hash(0, pieceOffset).ToHexaDecimalString());
-        }
-
-        return bitField;
+            return PersistenceManagerVerify.VerifyPieces(
+                this.pieceHashes,
+                this.pieceLength,
+                this.files,
+                this.Read,
+                this.GetStatus);
     }
 
     /// <summary>

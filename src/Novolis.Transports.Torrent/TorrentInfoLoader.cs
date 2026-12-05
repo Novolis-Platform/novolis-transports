@@ -67,18 +67,18 @@ internal static class TorrentInfoLoader
         MergeAnnounceList(general, announceList);
         ReadOptionalTopLevel(general, out var creationDate, out var comment, out var createdBy, out var encoding);
 
-        torrentInfo = new TorrentInfo(
+        torrentInfo = TorrentInfo.CreateFromDecoded(
             general,
             info.Encode().CalculateSha1Hash().ToHexaDecimalString(),
             pieceLength,
-            new ReadOnlyCollection<string>(pieceHashes),
+            pieceHashes,
             isPrivate,
-            new ReadOnlyCollection<Uri>(announceList),
+            announceList,
             creationDate,
             comment,
             createdBy,
             encoding,
-            new ReadOnlyCollection<TorrentFileInfo>(files));
+            files);
 
         return true;
     }
@@ -192,8 +192,11 @@ internal static class TorrentInfoLoader
         if (!general.ContainsKey(AnnounceKey) || general[AnnounceKey] is not BEncodedString announce)
             return false;
 
-        return Uri.TryCreate(announce.Text, UriKind.Absolute, out var tmpUri)
-            && announceList.Append(tmpUri).Count == 1;
+        if (!Uri.TryCreate(announce.Text, UriKind.Absolute, out var tmpUri))
+            return false;
+
+        announceList.Add(tmpUri);
+        return true;
     }
 
     private static void MergeAnnounceList(BEncodedDictionary general, List<Uri> announceList)
