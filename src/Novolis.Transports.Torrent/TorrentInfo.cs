@@ -194,218 +194,33 @@ public sealed class TorrentInfo
     public static bool TryLoad(byte[] data, out TorrentInfo torrentInfo)
     {
         data.CannotBeNullOrEmpty();
-
-        BEncodedValue value;
-        BEncodedDictionary general;
-        BEncodedDictionary info;
-        var files = new List<TorrentFileInfo>();
-        long pieceLength;
-        var pieceHashes = new List<string>();
-        var isPrivate = false;
-        Uri tmpUri;
-        var announceList = new List<Uri>();
-        DateTime? creationDate = null;
-        string comment = null;
-        string createdBy = null;
-        var encoding = Encoding.ASCII;
-        string filePath;
-        long fileLength = 0;
-        string fileHash;
-        string tmpString;
-        var infoKey = new BEncodedString("info");
-        var pieceLengthKey = new BEncodedString("piece length");
-        var piecesKey = new BEncodedString("pieces");
-        var privateKey = new BEncodedString("private");
-        var nameKey = new BEncodedString("name");
-        var lengthKey = new BEncodedString("length");
-        var md5sumKey = new BEncodedString("md5sum");
-        var filesKey = new BEncodedString("files");
-        var pathKey = new BEncodedString("path");
-        var announceKey = new BEncodedString("announce");
-        var announceListKey = new BEncodedString("announce-list");
-        var creationDateKey = new BEncodedString("creation date");
-        var commentKey = new BEncodedString("comment");
-        var createdByKey = new BEncodedString("created by");
-        var encodingKey = new BEncodedString("encoding");
-
-        torrentInfo = null;
-
-        try
-        {
-            value = BEncodedValue.Decode(data);
-        }
-        catch (BEncodingException)
-        {
-            return false;
-        }
-
-        if (value is BEncodedDictionary)
-        {
-            general = value as BEncodedDictionary;
-
-            if (general.ContainsKey(infoKey) &&
-                general[infoKey] is BEncodedDictionary)
-            {
-                info = general[infoKey] as BEncodedDictionary;
-
-                // piece length
-                if (info.ContainsKey(pieceLengthKey) &&
-                    info[pieceLengthKey] is BEncodedNumber)
-                    pieceLength = info[pieceLengthKey].As<BEncodedNumber>().Number;
-                else
-                    return false;
-
-                // pieces
-                if (info.ContainsKey(piecesKey) &&
-                    info[piecesKey] is BEncodedString &&
-                    info[piecesKey].As<BEncodedString>().TextBytes.Length % 20 == 0)
-                {
-                    for (var i = 0; i < info[piecesKey].As<BEncodedString>().TextBytes.Length; i += 20)
-                    {
-                        var tmpBytes = new byte[20];
-
-                        Array.Copy(info[piecesKey].As<BEncodedString>().TextBytes, i, tmpBytes, 0, tmpBytes.Length);
-
-                        pieceHashes.Add(tmpBytes.ToHexaDecimalString());
-                    }
-
-                    if (pieceHashes.Count == 0) return false;
-                }
-                else
-                {
-                    return false;
-                }
-
-                // is private
-                if (info.ContainsKey(privateKey) &&
-                    info[privateKey] is BEncodedNumber)
-                    isPrivate = info[privateKey].As<BEncodedNumber>().Number == 1;
-
-                // files
-                if (info.ContainsKey(nameKey) &&
-                    info[nameKey] is BEncodedString &&
-                    info.ContainsKey(lengthKey) &&
-                    info[lengthKey] is BEncodedNumber)
-                {
-                    // single file
-                    filePath = info[nameKey].As<BEncodedString>().Text;
-                    fileLength = info[lengthKey].As<BEncodedNumber>().Number;
-
-                    if (info.ContainsKey(md5sumKey) &&
-                        info[md5sumKey] is BEncodedString)
-                        fileHash = info[md5sumKey].As<BEncodedString>().Text;
-                    else
-                        fileHash = null;
-
-                    files.Add(new TorrentFileInfo(filePath, fileHash, fileLength));
-                }
-                else if (info.ContainsKey(nameKey) &&
-                         info[nameKey] is BEncodedString &&
-                         info.ContainsKey(filesKey) &&
-                         info[filesKey] is BEncodedList)
-                {
-                    tmpString = info[nameKey].As<BEncodedString>().Text;
-
-                    // multi file
-                    foreach (var item in info[filesKey].As<BEncodedList>())
-                        if (item is BEncodedDictionary &&
-                            item.As<BEncodedDictionary>().ContainsKey(pathKey) &&
-                            item.As<BEncodedDictionary>()[pathKey] is BEncodedList &&
-                            item.As<BEncodedDictionary>()[pathKey].As<BEncodedList>().All(x => x is BEncodedString) &&
-                            item.As<BEncodedDictionary>().ContainsKey(lengthKey) &&
-                            item.As<BEncodedDictionary>()[lengthKey] is BEncodedNumber)
-                        {
-                            filePath = Path.Combine(tmpString,
-                                Path.Combine(item.As<BEncodedDictionary>()[pathKey].As<BEncodedList>()
-                                    .Select(x => x.As<BEncodedString>().Text).ToArray()));
-                            fileLength = item.As<BEncodedDictionary>()[lengthKey].As<BEncodedNumber>().Number;
-
-                            if (item.As<BEncodedDictionary>().ContainsKey(md5sumKey) &&
-                                item.As<BEncodedDictionary>()[md5sumKey] is BEncodedString)
-                                fileHash = item.As<BEncodedDictionary>()[md5sumKey].As<BEncodedString>().Text;
-                            else
-                                fileHash = null;
-
-                            files.Add(new TorrentFileInfo(filePath, fileHash, fileLength));
-                        }
-                        else
-                        {
-                            return false;
-                        }
-
-                    if (files.Count == 0) return false;
-                }
-                else
-                {
-                    return false;
-                }
-            }
-            else
-            {
-                return false;
-            }
-
-            // announce
-            if (general.ContainsKey(announceKey) &&
-                general[announceKey] is BEncodedString &&
-                Uri.TryCreate(general[announceKey].As<BEncodedString>().Text, UriKind.Absolute, out tmpUri))
-                announceList.Add(tmpUri);
-            else
-                return false;
-
-            // announce list
-            if (general.ContainsKey(announceListKey) &&
-                general[announceListKey] is BEncodedList)
-            {
-                foreach (var item in general[announceListKey].As<BEncodedList>())
-                    if (item is BEncodedList)
-                        foreach (var item2 in item.As<BEncodedList>())
-                            if (Uri.TryCreate(item2.As<BEncodedString>().Text, UriKind.Absolute, out tmpUri))
-                                announceList.Add(tmpUri);
-
-                announceList = announceList.Select(x => x.AbsoluteUri).Distinct().Select(x => new Uri(x)).ToList();
-            }
-
-            // creation adte
-            if (general.ContainsKey(creationDateKey) &&
-                general[creationDateKey] is BEncodedNumber)
-                creationDate = new DateTime(1970, 1, 1, 0, 0, 0, 0)
-                    .AddSeconds(general[creationDateKey].As<BEncodedNumber>().Number).ToLocalTime();
-
-            // comment
-            if (general.ContainsKey(commentKey) &&
-                general[commentKey] is BEncodedString)
-                comment = general[commentKey].As<BEncodedString>().Text;
-
-            // created by
-            if (general.ContainsKey(createdByKey) &&
-                general[createdByKey] is BEncodedString)
-                createdBy = general[createdByKey].As<BEncodedString>().Text;
-
-            // encoding
-            if (general.ContainsKey(encodingKey) &&
-                general[encodingKey] is BEncodedString)
-                if (general[encodingKey].As<BEncodedString>().Text == "UTF8")
-                    encoding = Encoding.UTF8;
-
-            torrentInfo = new TorrentInfo(
-                general,
-                info.Encode().CalculateSha1Hash().ToHexaDecimalString(),
-                pieceLength,
-                new ReadOnlyCollection<string>(pieceHashes),
-                isPrivate,
-                new ReadOnlyCollection<Uri>(announceList),
-                creationDate,
-                comment,
-                createdBy,
-                encoding,
-                new ReadOnlyCollection<TorrentFileInfo>(files));
-
-            return true;
-        }
-
-        return false;
+        return TorrentInfoLoader.TryLoad(data, out torrentInfo);
     }
+
+    internal static TorrentInfo CreateFromDecoded(
+        BEncodedDictionary dictionary,
+        string infoHash,
+        long pieceLength,
+        IList<string> piecesHashValues,
+        bool isPrivate,
+        IList<Uri> announceList,
+        DateTime? creationDate,
+        string? comment,
+        string? createdBy,
+        Encoding encoding,
+        IList<TorrentFileInfo> files) =>
+        new(
+            dictionary,
+            infoHash,
+            pieceLength,
+            piecesHashValues,
+            isPrivate,
+            announceList,
+            creationDate,
+            comment,
+            createdBy,
+            encoding,
+            files);
 
     /// <summary>
     ///     Tries to load the torrent info from the specified file path.
