@@ -36,36 +36,28 @@ internal static class PersistenceManagerVerify
 
             for (var pieceIndex = pieceStart; pieceIndex <= pieceEnd; pieceIndex++)
             {
-                if (pieceIndex > previousPieceIndex)
-                {
-                    bitField[previousPieceIndex] = getStatus(
-                        ignore,
-                        download,
-                        pieceHashes.ElementAt((int)previousPieceIndex),
-                        pieceData.CalculateSha1Hash(0, pieceOffset).ToHexaDecimalString());
+                (previousPieceIndex, pieceOffset, ignore, download) = AdvancePieceWindow(
+                    bitField,
+                    pieceHashes,
+                    pieceData,
+                    getStatus,
+                    pieceIndex,
+                    previousPieceIndex,
+                    pieceOffset,
+                    ignore,
+                    download);
 
-                    previousPieceIndex = pieceIndex;
-                    pieceOffset = 0;
-                    ignore = false;
-                    download = false;
-                }
-
-                var fileOffset = PersistencePieceLayout.ComputeFileOffset(pieceIndex, pieceStart, pieceLength, torrentStartOffset);
-                var length = (int)Math.Min(pieceLength - pieceOffset, file.Key.Length - fileOffset);
-
-                if (file.Key.Download)
-                {
-                    read(file.Value, fileOffset, length, pieceData, pieceOffset);
-                    download = true;
-                }
-                else
-                {
-                    ignore = true;
-                }
-
-                ignore = ignore && !file.Key.Download;
-                download = download || file.Key.Download;
-                pieceOffset += length;
+                pieceOffset = AccumulatePieceBytes(
+                    file,
+                    read,
+                    pieceIndex,
+                    pieceStart,
+                    pieceLength,
+                    torrentStartOffset,
+                    pieceData,
+                    pieceOffset,
+                    ref ignore,
+                    ref download);
             }
 
             torrentStartOffset = torrentEndOffset;

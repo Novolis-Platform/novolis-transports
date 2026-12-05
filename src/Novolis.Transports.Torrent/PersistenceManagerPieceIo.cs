@@ -70,7 +70,7 @@ internal static class PersistenceManagerPieceIo
     }
 
     private static void WritePieceFromBuffer(
-        int pieceIndex,
+        long pieceIndex,
         long pieceLength,
         Dictionary<TorrentFileInfo, FileStream> files,
         byte[] pieceData,
