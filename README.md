@@ -52,8 +52,6 @@
 | `Novolis.Transports.Torrent` | `dotnet add package Novolis.Transports.Torrent` | [README](https://github.com/Novolis-Platform/novolis-transports/blob/main/src/Novolis.Transports.Torrent/README.md) |
 | `Novolis.Transports.Torrent.Search` | `dotnet add package Novolis.Transports.Torrent.Search` | [README](https://github.com/Novolis-Platform/novolis-transports/blob/main/src/Novolis.Transports.Torrent.Search/README.md) |
 | `Novolis.Transports.Torrent.Trackers` | `dotnet add package Novolis.Transports.Torrent.Trackers` | [README](https://github.com/Novolis-Platform/novolis-transports/blob/main/src/Novolis.Transports.Torrent.Trackers/README.md) |
-| `Novolis.Transports.WireFish` | `dotnet add package Novolis.Transports.WireFish` | [README](https://github.com/Novolis-Platform/novolis-transports/blob/main/src/Novolis.Transports.WireFish/README.md) |
-
 For NuGet.org and Visual Studio, the **embedded** README.md inside each package is authoritative.
 
 <!-- novolis-package-index:end -->
@@ -68,7 +66,6 @@ TCP and HTTP client libraries for the Novolis platform.
 | `Novolis.Transports.Discovery` | Cohort-aware UDP, DNS, and HTTP(S) service discovery |
 | `Novolis.Transports.Tcp.Client` | TCP client |
 | `Novolis.Transports.Tcp.Server` | TCP server hosting |
-| `Novolis.Transports.WireFish` | Live packet capture (SharpPcap) via `Novolis.Messaging.Channels` |
 | `Novolis.Transports.LocalIpc` | Framed local IPC over named pipes and Unix domain sockets |
 | `Novolis.Transports.NetworkPath` | Cross-platform adapter inventory, egress resolution, and bound TCP probes |
 | `Novolis.Transports.Torrent.Search` | Provider-neutral torrent search and Torznab filtering |
@@ -89,10 +86,6 @@ dotnet add package Novolis.Http.Client --version 2027.0.*
 
 ```csharp
 services.AddNovolisHttp(b => b.AddAuthentication<MyAuth>());
-
-services.AddNovolisWireFish(
-    w => w.AddPacketHandler<MyPacketHandler>(),
-    o => o.BpfFilter = "tcp port 443");
 ```
 
 ## Documentation
