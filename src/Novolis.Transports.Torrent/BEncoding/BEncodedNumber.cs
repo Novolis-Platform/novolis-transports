@@ -141,37 +141,7 @@ public class BEncodedNumber : BEncodedValue, IComparable<BEncodedNumber>
     {
         buffer.CannotBeNullOrEmpty();
         offset.MustBeGreaterThanOrEqualTo(0);
-
-        var number = this.number;
-        var written = offset;
-        long reversed;
-
-        buffer[written++] = (byte)'i';
-
-        if (number < 0)
-        {
-            buffer[written++] = (byte)'-';
-            number = -number;
-        }
-
-        // Reverse the number '12345' to get '54321'
-        reversed = 0;
-
-        for (var i = number; i != 0; i /= 10) reversed = reversed * 10 + i % 10;
-
-        // Write each digit of the reversed number to the array. We write '1'
-        // first, then '2', etc
-        for (var i = reversed; i != 0; i /= 10) buffer[written++] = (byte)(i % 10 + '0');
-
-        if (number == 0) buffer[written++] = (byte)'0';
-
-        // If the original number ends in one or more zeros, they are lost
-        // when we reverse the number. We add them back in here.
-        for (var i = number; i % 10 == 0 && number != 0; i /= 10) buffer[written++] = (byte)'0';
-
-        buffer[written++] = (byte)'e';
-
-        return written - offset;
+        return BEncodedNumberEncoder.Encode(this.number, buffer, offset);
     }
 
     /// <summary>

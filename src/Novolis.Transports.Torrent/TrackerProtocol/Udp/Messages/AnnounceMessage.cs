@@ -219,63 +219,8 @@ public class AnnounceMessage : TrackerMessage
     /// <returns>
     ///     True if decoding was successful; false otherwise.
     /// </returns>
-    public static bool TryDecode(byte[] buffer, int offset, out AnnounceMessage message)
-    {
-        long connectionId;
-        long action;
-        int transactionId;
-        string infoHash;
-        string peerId;
-        long downloaded;
-        long left;
-        long uploaded;
-        int trackingEvent;
-        int ipaddress;
-        uint key;
-        int numberWanted;
-        ushort port;
-
-        message = null;
-
-        if (buffer != null &&
-            buffer.Length >= offset + ConnectionIdLength + ActionLength + TransactionIdLength + InfoHashLength +
-            PeerIdLength + DownloadedLength + LeftLength + UploadedLength + TrackingEventLength + IpAddressLength +
-            KeyLength + NumWantLength + PortLength &&
-            offset >= 0)
-        {
-            connectionId = ReadLong(buffer, ref offset);
-            action = ReadInt(buffer, ref offset);
-            transactionId = ReadInt(buffer, ref offset);
-            infoHash = ReadBytes(buffer, ref offset, 20).ToHexaDecimalString();
-            peerId = ToPeerId(ReadBytes(buffer, ref offset, 20));
-            downloaded = ReadLong(buffer, ref offset);
-            left = ReadLong(buffer, ref offset);
-            uploaded = ReadLong(buffer, ref offset);
-            trackingEvent = ReadInt(buffer, ref offset);
-            ipaddress = ReadInt(buffer, ref offset);
-            key = (uint)ReadInt(buffer, ref offset);
-            numberWanted = ReadInt(buffer, ref offset);
-            port = (ushort)ReadShort(buffer, ref offset);
-
-            if (connectionId >= 0 &&
-                action == (int)TrackingAction.Announce &&
-                transactionId >= 0 &&
-                infoHash.IsNotNullOrEmpty() &&
-                peerId.IsNotNullOrEmpty() &&
-                downloaded >= 0 &&
-                left >= 0 &&
-                uploaded >= 0 &&
-                trackingEvent >= 0 &&
-                trackingEvent <= 3 &&
-                port >= IPEndPoint.MinPort &&
-                port <= IPEndPoint.MaxPort)
-                message = new AnnounceMessage(connectionId, transactionId, infoHash, peerId, downloaded, left, uploaded,
-                    (TrackingEvent)trackingEvent, key, numberWanted,
-                    new IPEndPoint(new IPAddress(BitConverter.GetBytes(ipaddress)), port));
-        }
-
-        return message != null;
-    }
+    public static bool TryDecode(byte[] buffer, int offset, out AnnounceMessage message) =>
+        UdpAnnounceMessageDecoder.TryDecode(buffer, offset, out message);
 
     /// <summary>
     ///     Encodes the message.

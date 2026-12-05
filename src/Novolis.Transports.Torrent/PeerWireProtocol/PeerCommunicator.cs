@@ -26,6 +26,7 @@ public sealed class PeerCommunicator : IDisposable
     ///     The throttling manager.
     /// </summary>
     private readonly ThrottlingManager tm;
+    private readonly PeerCommunicatorReceiveDecoder receiveDecoder;
 
     /// <summary>
     ///     The network stream.
@@ -50,6 +51,7 @@ public sealed class PeerCommunicator : IDisposable
         this.PieceData = null;
 
         this.tm = throttlingManager;
+        this.receiveDecoder = new PeerCommunicatorReceiveDecoder(this.OnMessageReceived);
         this.tcp = tcp;
 
         var data = new AsyncReadData(this.tcp.ReceiveBufferSize);
@@ -221,10 +223,6 @@ public sealed class PeerCommunicator : IDisposable
     {
         var data = ar.AsyncState as AsyncReadData;
         var bytesRead = 0;
-        var offset = data.OffsetStart;
-        PeerMessage message;
-        PieceMessage pieceMessage;
-        bool isIncomplete;
 
         lock (this.locker)
         {
@@ -237,59 +235,8 @@ public sealed class PeerCommunicator : IDisposable
                     if (bytesRead > 0)
                     {
                         data.OffsetEnd += bytesRead;
-
-                        // walk through the array and try to decode messages
-                        while (offset <= data.OffsetEnd)
-                            if (PieceMessage.TryDecode(data.Buffer, ref offset, data.OffsetEnd, out pieceMessage,
-                                    out isIncomplete, this.PieceData))
-                            {
-                                // successfully decoded message
-                                this.OnMessageReceived(this, new PeerMessgeReceivedEventArgs(pieceMessage));
-
-                                // remember where we left off
-                                data.OffsetStart = offset;
-                            }
-                            else if (PeerMessage.TryDecode(data.Buffer, ref offset, data.OffsetEnd, out message,
-                                         out isIncomplete))
-                            {
-                                // successfully decoded message
-                                this.OnMessageReceived(this, new PeerMessgeReceivedEventArgs(message));
-
-                                // remember where we left off
-                                data.OffsetStart = offset;
-                            }
-                            else if (isIncomplete)
-                            {
-                                // message of variable length is present but incomplete -> stop advancing
-                                break;
-                            }
-                            else
-                            {
-                                // move to next byte
-                                offset++;
-                            }
-
-                        if (data.OffsetStart == data.OffsetEnd)
-                        {
-                            // reset offset
-                            data.OffsetStart = 0;
-                            data.OffsetEnd = 0;
-                        }
-                        else if (data.OffsetStart > 0 &&
-                                 data.OffsetStart < data.OffsetEnd)
-                        {
-                            // move data to beginning of the buffere
-                            for (var i = data.OffsetStart; i < data.OffsetEnd; i++)
-                                data.Buffer[i - data.OffsetStart] = data.Buffer[i];
-
-                            // reset offset
-                            data.OffsetEnd = data.OffsetEnd - data.OffsetStart;
-                            data.OffsetStart = 0;
-                        }
-                        else if (data.OffsetStart > data.OffsetEnd)
-                        {
-                            throw new PeerWireProtocolException("Invalid data.");
-                        }
+                        this.receiveDecoder.DecodeAvailable(data, this.PieceData, this);
+                        PeerCommunicatorReceiveDecoder.CompactBuffer(data);
 
                         this.tm.Read(bytesRead);
 

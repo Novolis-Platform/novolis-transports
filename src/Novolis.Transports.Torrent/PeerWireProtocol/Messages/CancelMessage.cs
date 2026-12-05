@@ -106,41 +106,23 @@ public class CancelMessage : PeerMessage
     public static bool TryDecode(byte[] buffer, ref int offsetFrom, int offsetTo, out CancelMessage message,
         out bool isIncomplete)
     {
-        int messageLength;
-        byte messageId;
-        int pieceIndex;
-        int blockOffset;
-        int blockLength;
-
         message = null;
-        isIncomplete = false;
+        var payloadBytes = MessageLengthLength + MessageIdLength + PayloadLength;
+        if (!PeerWireBlockPayloadDecoder.TryDecode(
+                buffer,
+                ref offsetFrom,
+                offsetTo,
+                MessageLength,
+                MessageId,
+                payloadBytes,
+                out var pieceIndex,
+                out var blockOffset,
+                out var blockLength,
+                out isIncomplete))
+            return false;
 
-        if (buffer != null &&
-            buffer.Length >= offsetFrom + MessageLengthLength + MessageIdLength + PayloadLength &&
-            offsetFrom >= 0 &&
-            offsetTo >= offsetFrom &&
-            offsetTo <= buffer.Length)
-        {
-            messageLength = ReadInt(buffer, ref offsetFrom);
-            messageId = ReadByte(buffer, ref offsetFrom);
-            pieceIndex = ReadInt(buffer, ref offsetFrom);
-            blockOffset = ReadInt(buffer, ref offsetFrom);
-            blockLength = ReadInt(buffer, ref offsetFrom);
-
-            if (messageLength == MessageLength &&
-                messageId == MessageId &&
-                pieceIndex >= 0 &&
-                blockOffset >= 0 &&
-                blockLength >= 0)
-            {
-                if (offsetFrom <= offsetTo)
-                    message = new CancelMessage(pieceIndex, blockOffset, blockLength);
-                else
-                    isIncomplete = true;
-            }
-        }
-
-        return message != null;
+        message = new CancelMessage(pieceIndex, blockOffset, blockLength);
+        return true;
     }
 
     /// <summary>

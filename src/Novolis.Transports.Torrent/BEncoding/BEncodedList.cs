@@ -232,20 +232,7 @@ public class BEncodedList : BEncodedValue, IList<BEncodedValue>, IEnumerable
     {
         buffer.CannotBeNullOrEmpty();
         offset.MustBeGreaterThanOrEqualTo(0);
-
-        var written = 0;
-
-        buffer[offset] = (byte)'l'; // lists start with l
-
-        written++;
-
-        for (var i = 0; i < this.list.Count; i++) written += this.list[i].Encode(buffer, offset + written);
-
-        buffer[offset + written] = (byte)'e'; // lists end with e
-
-        written++;
-
-        return written;
+        return BEncodedListEncoder.EncodeItems(this.list, buffer, offset);
     }
 
     /// <summary>

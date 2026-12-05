@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using DefensiveProgrammingFramework;
+using Novolis.Transports.Torrent.TrackerProtocol.Udp;
 
 namespace Novolis.Transports.Torrent.TrackerProtocol.Udp.Messages;
 
@@ -89,39 +90,18 @@ public sealed class ScrapeResponseMessage : TrackerMessage
     /// </returns>
     public static bool TryDecode(byte[] buffer, int offset, out ScrapeResponseMessage message)
     {
-        int action;
-        int transactionId;
-        int seeds;
-        int completed;
-        int leechers;
-        var scrapeInfo = new List<ScrapeDetails>();
+        message = null!;
+        if (buffer is null || buffer.Length < offset + ActionLength + TransactionIdLength || offset < 0)
+            return false;
 
-        message = null;
+        var action = ReadInt(buffer, ref offset);
+        var transactionId = ReadInt(buffer, ref offset);
+        if (action != (int)TrackingAction.Scrape || transactionId < 0)
+            return false;
 
-        if (buffer != null &&
-            buffer.Length >= offset + ActionLength + TransactionIdLength &&
-            offset >= 0)
-        {
-            action = ReadInt(buffer, ref offset);
-            transactionId = ReadInt(buffer, ref offset);
-
-            if (action == (int)TrackingAction.Scrape &&
-                transactionId >= 0)
-            {
-                while (offset <= buffer.Length - SeedersLength - CompletedLength - LeechersLength)
-                {
-                    seeds = ReadInt(buffer, ref offset);
-                    completed = ReadInt(buffer, ref offset);
-                    leechers = ReadInt(buffer, ref offset);
-
-                    scrapeInfo.Add(new ScrapeDetails(seeds, leechers, completed));
-                }
-
-                message = new ScrapeResponseMessage(transactionId, scrapeInfo);
-            }
-        }
-
-        return message != null;
+        var scrapeInfo = UdpScrapeResponseEntriesReader.ReadAll(buffer, ref offset);
+        message = new ScrapeResponseMessage(transactionId, scrapeInfo);
+        return true;
     }
 
     /// <summary>

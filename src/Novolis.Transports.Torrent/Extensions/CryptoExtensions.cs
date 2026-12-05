@@ -67,36 +67,10 @@ public static class CryptoExtensions
         length.MustBeGreaterThanOrEqualTo(0);
         hashSize.MustBeOneOf(128, 256, 384, 512);
 
-        byte[] hashRaw = null;
+        if (data is null)
+            return null!;
 
-        if (data != null)
-        {
-            if (hashSize == 128)
-            {
-                using HashAlgorithm sha = SHA1.Create();
-
-                hashRaw = CalculateHash(data, offset, length, sha);
-            }
-            else if (hashSize == 256)
-            {
-                using HashAlgorithm sha = SHA256.Create();
-
-                hashRaw = CalculateHash(data, offset, length, sha);
-            }
-            else if (hashSize == 384)
-            {
-                using HashAlgorithm sha = SHA384.Create();
-
-                hashRaw = CalculateHash(data, offset, length, sha);
-            }
-            else if (hashSize == 512)
-            {
-                using HashAlgorithm sha = SHA512.Create();
-
-                hashRaw = CalculateHash(data, offset, length, sha);
-            }
-        }
-
-        return hashRaw;
+        using var sha = ShaAlgorithmFactory.Create(hashSize);
+        return CalculateHash(data, offset, length, sha);
     }
 }

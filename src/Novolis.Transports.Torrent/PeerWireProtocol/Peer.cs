@@ -397,115 +397,16 @@ public sealed class Peer : IDisposable
     /// </summary>
     private void Download()
     {
-        var timeout = TimeSpan.FromMilliseconds(250);
-        var chokeTimeout = TimeSpan.FromSeconds(10);
-        var stopwatch = Stopwatch.StartNew();
-        PieceMessage pm;
-        Piece piece = null;
-        var bitFieldData = Array.Empty<bool>();
-        var pieceData = Array.Empty<byte>();
-        var unchokeMessagesSent = 0;
+        if (this.isDownloading)
+            return;
 
-        if (!this.isDownloading)
+        this.isDownloading = true;
+        try
         {
-            this.isDownloading = true;
-
-            this.communicator.PieceData = new byte[this.pieceManager.PieceLength];
-
-            while (!this.IsDisposed)
-            {
-                if (this.pieceManager.IsComplete) break;
-
-                // process messages
-                foreach (var message in this.DequeueDownloadMessages())
-                    if (message is PieceMessage)
-                    {
-                        pm = message as PieceMessage;
-
-                        if (piece != null &&
-                            piece.PieceIndex == pm.PieceIndex &&
-                            piece.BitField[pm.BlockOffset / this.pieceManager.BlockLength] == false)
-                        {
-                            // update piece
-                            piece.PutBlock(pm.BlockOffset);
-
-                            if (piece.IsCompleted ||
-                                piece.IsCorrupted)
-                                // remove piece in order to start a next one
-                                piece = null;
-                        }
-                    }
-                    else if (message is ChokeMessage)
-                    {
-                        this.SeedingState = SeedingState.Choked;
-
-                        piece = null;
-                    }
-                    else if (message is UnchokeMessage)
-                    {
-                        this.SeedingState = SeedingState.Unchoked;
-
-                        unchokeMessagesSent = 0;
-                    }
-
-                if (this.HandshakeState == HandshakeState.SendAndReceived)
-                {
-                    if (this.SeedingState == SeedingState.Choked)
-                    {
-                        if (stopwatch.Elapsed > chokeTimeout)
-                        {
-                            // choked -> send interested
-                            this.EnqueueSendMessage(new InterestedMessage());
-
-                            if (++unchokeMessagesSent > 10)
-                                this.OnCommunicationErrorOccurred(this,
-                                    new PeerCommunicationErrorEventArgs(
-                                        $"Choked for more than {TimeSpan.FromSeconds(chokeTimeout.TotalSeconds * 10)}.",
-                                        true));
-
-                            stopwatch.Restart();
-                        }
-                        else
-                        {
-                            Thread.Sleep(timeout);
-                        }
-                    }
-                    else if (this.SeedingState == SeedingState.Unchoked)
-                    {
-                        if (piece == null)
-                        {
-                            // Prefer the ranges requested by a progressive media consumer.
-                            var pieceIndex = this.pieceManager.GetNextRequestablePiece(this.BitField);
-                            if (pieceIndex >= 0)
-                            {
-                                pieceData = pieceData.Length == this.pieceManager.GetPieceLength(pieceIndex)
-                                    ? pieceData
-                                    : new byte[this.pieceManager.GetPieceLength(pieceIndex)];
-                                bitFieldData =
-                                    bitFieldData.Length == this.pieceManager.GetBlockCount(pieceIndex)
-                                        ? bitFieldData
-                                        : new bool[this.pieceManager.GetBlockCount(pieceIndex)];
-
-                                // check it out
-                                piece = this.pieceManager.CheckOut(pieceIndex, pieceData, bitFieldData);
-                                if (piece != null)
-                                    this.communicator.PieceData = pieceData;
-                            }
-
-                            if (piece != null)
-                                // request blocks from the missing piece
-                                for (var i = 0; i < piece.BitField.Length; i++)
-                                    if (!piece.BitField[i])
-                                        this.EnqueueSendMessage(new RequestMessage(piece.PieceIndex,
-                                            (int)piece.GetBlockOffset(i),
-                                            (int)piece.GetBlockLength(piece.GetBlockOffset(i))));
-                        }
-                    }
-                }
-
-                Thread.Sleep(timeout);
-            }
-
+            PeerDownloadDriver.Run(new PeerDownloadBindings(this));
+        }
+        finally
+        {
             this.isDownloading = false;
         }
     }
@@ -1075,53 +976,84 @@ public sealed class Peer : IDisposable
     /// </summary>
     private void Upload()
     {
-        var timeout = TimeSpan.FromMilliseconds(250);
-        Piece piece = null;
-        RequestMessage rm;
+        if (this.isUploading)
+            return;
 
-        if (!this.isUploading)
+        this.isUploading = true;
+        try
         {
-            this.isUploading = true;
-
-            while (!this.IsDisposed)
-            {
-                foreach (var message in this.DequeueUploadMessages())
-                    if (message is RequestMessage)
-                    {
-                        rm = message as RequestMessage;
-
-                        if (piece == null ||
-                            piece.PieceIndex != rm.PieceIndex)
-                            // get the piece
-                            piece = this.pieceManager.GetPiece(rm.PieceIndex);
-
-                        if (piece != null &&
-                            piece.PieceLength > rm.BlockOffset)
-                        {
-                            var block = piece.GetBlock(rm.BlockOffset);
-                            this.EnqueueSendMessage(new PieceMessage(rm.PieceIndex, rm.BlockOffset, block.Length,
-                                block));
-                        }
-                    }
-                    else if (message is CancelMessage)
-                    {
-                        // TODO
-                    }
-                    else if (message is InterestedMessage)
-                    {
-                        this.LeechingState = LeechingState.Interested;
-                        this.EnqueueSendMessage(new UnchokeMessage());
-                    }
-                    else if (message is UninterestedMessage)
-                    {
-                        this.LeechingState = LeechingState.Uninterested;
-                        this.EnqueueSendMessage(new ChokeMessage());
-                    }
-
-                Thread.Sleep(timeout);
-            }
-
+            PeerUploadDriver.Run(new PeerUploadBindings(this));
+        }
+        finally
+        {
             this.isUploading = false;
         }
+    }
+
+    internal readonly struct PeerDownloadBindings
+    {
+        private readonly Peer peer;
+
+        internal PeerDownloadBindings(Peer peer) => this.peer = peer;
+
+        internal bool IsDisposed => peer.IsDisposed;
+
+        internal bool IsTransferComplete => peer.pieceManager.IsComplete;
+
+        internal HandshakeState HandshakeState => peer.HandshakeState;
+
+        internal SeedingState SeedingState
+        {
+            get => peer.SeedingState;
+            set => peer.SeedingState = value;
+        }
+
+        internal int BlockLength => peer.pieceManager.BlockLength;
+
+        internal void EnsurePieceBuffer() =>
+            peer.communicator.PieceData = new byte[(int)peer.pieceManager.PieceLength];
+
+        internal IEnumerable<PeerMessage> DequeueDownloadMessages() => peer.DequeueDownloadMessages();
+
+        internal void EnqueueSendMessage(PeerMessage message) => peer.EnqueueSendMessage(message);
+
+        internal int GetNextRequestablePiece() => peer.pieceManager.GetNextRequestablePiece(peer.BitField);
+
+        internal long GetPieceLength(int pieceIndex) => peer.pieceManager.GetPieceLength(pieceIndex);
+
+        internal void MarkChoked() => peer.SeedingState = SeedingState.Choked;
+
+        internal void MarkUnchoked() => peer.SeedingState = SeedingState.Unchoked;
+
+        internal int GetBlockCount(int pieceIndex) => peer.pieceManager.GetBlockCount(pieceIndex);
+
+        internal Piece? CheckOutPiece(int pieceIndex, byte[] pieceData, bool[] bitFieldData) =>
+            peer.pieceManager.CheckOut(pieceIndex, pieceData, bitFieldData);
+
+        internal void SetCommunicatorPieceData(byte[] pieceData) => peer.communicator.PieceData = pieceData;
+
+        internal void RaiseCommunicationError(string message, bool disconnect) =>
+            peer.OnCommunicationErrorOccurred(peer, new PeerCommunicationErrorEventArgs(message, disconnect));
+    }
+
+    internal readonly struct PeerUploadBindings
+    {
+        private readonly Peer peer;
+
+        internal PeerUploadBindings(Peer peer) => this.peer = peer;
+
+        internal bool IsDisposed => peer.IsDisposed;
+
+        internal LeechingState LeechingState
+        {
+            get => peer.LeechingState;
+            set => peer.LeechingState = value;
+        }
+
+        internal IEnumerable<PeerMessage> DequeueUploadMessages() => peer.DequeueUploadMessages();
+
+        internal void EnqueueSendMessage(PeerMessage message) => peer.EnqueueSendMessage(message);
+
+        internal Piece? GetPiece(int pieceIndex) => peer.pieceManager.GetPiece(pieceIndex);
     }
 }

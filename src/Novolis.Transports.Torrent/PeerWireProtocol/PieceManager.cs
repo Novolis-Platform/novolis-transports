@@ -597,35 +597,44 @@ public sealed class PieceManager : IDisposable
     /// </summary>
     /// <param name="sender">The source of the event.</param>
     /// <param name="e">The <see cref="System.Timers.ElapsedEventArgs" /> instance containing the event data.</param>
-    private void Timer_Elapsed(object sender, ElapsedEventArgs e)
+    private void Timer_Elapsed(object sender, ElapsedEventArgs e) =>
+        PieceManagerCheckoutTimeoutDriver.Run(new PieceCheckoutTimeoutBindings(this));
+
+    internal readonly struct PieceCheckoutTimeoutBindings
     {
-        DateTime checkoutTime;
-        int pieceIndex;
-        var checkoutsToRemove = new HashSet<int>();
+        private readonly PieceManager manager;
 
-        Thread.CurrentThread.Name = "piece manager checker";
+        internal PieceCheckoutTimeoutBindings(PieceManager manager) => this.manager = manager;
 
-        this.timer.Interval = TimeSpan.FromDays(1).TotalMilliseconds;
+        internal void PauseTimer() => manager.timer.Interval = TimeSpan.FromDays(1).TotalMilliseconds;
 
-        lock (this.locker)
+        internal void ResumeTimer() => manager.timer.Interval = manager.timerTimeout.TotalMilliseconds;
+
+        internal IReadOnlyCollection<int> FindExpiredCheckouts()
         {
-            foreach (var checkOut in this.checkouts)
+            var expired = new List<int>();
+            lock (manager.locker)
             {
-                pieceIndex = checkOut.Key;
-                checkoutTime = checkOut.Value;
-
-                if (DateTime.UtcNow - checkoutTime > this.checkoutTimeout) checkoutsToRemove.Add(checkOut.Key);
+                foreach (var checkout in manager.checkouts)
+                {
+                    if (DateTime.UtcNow - checkout.Value > manager.checkoutTimeout)
+                        expired.Add(checkout.Key);
+                }
             }
 
-            foreach (var checkoutToRemove in checkoutsToRemove)
-            {
-                this.checkouts.Remove(checkoutToRemove);
-
-                // checkout timeout -> mark piece as missing, giving other peers a chance to download it
-                this.BitField[checkoutToRemove] = PieceStatus.Missing;
-            }
+            return expired;
         }
 
-        this.timer.Interval = this.timerTimeout.TotalMilliseconds;
+        internal void RemoveExpiredCheckouts(IReadOnlyCollection<int> expired)
+        {
+            lock (manager.locker)
+            {
+                foreach (var pieceIndex in expired)
+                {
+                    manager.checkouts.Remove(pieceIndex);
+                    manager.BitField[pieceIndex] = PieceStatus.Missing;
+                }
+            }
+        }
     }
 }

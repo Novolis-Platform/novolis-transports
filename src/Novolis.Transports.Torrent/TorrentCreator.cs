@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Novolis.Transports.Torrent.BEncoding;
 using Novolis.Transports.Torrent.Extensions;
 
@@ -19,58 +18,15 @@ public static class TorrentCreator
         IEnumerable<Uri>? announceUrls = null,
         string? comment = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(torrentPath);
-        if (!File.Exists(filePath))
-            throw new FileNotFoundException("Payload file not found.", filePath);
-        if (pieceLength <= 0)
-            throw new ArgumentOutOfRangeException(nameof(pieceLength));
-
         var announces = (announceUrls ?? DefaultAnnounceUrls()).ToList();
-        if (announces.Count == 0)
-            throw new ArgumentException("At least one announce URL is required.", nameof(announceUrls));
+        TorrentSingleFileCreateValidator.ValidateInputs(filePath, torrentPath, pieceLength, announces);
 
         var name = Path.GetFileName(filePath);
-        var length = new FileInfo(filePath).Length;
-        if (length <= 0)
-            throw new InvalidOperationException("Payload file is empty.");
+        var length = TorrentSingleFileCreateValidator.RequireNonEmptyPayloadLength(filePath);
 
-        var pieceBytes = new List<byte>();
-        var buffer = new byte[pieceLength];
-        using (var stream = File.OpenRead(filePath))
-        {
-            int read;
-            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
-            {
-                var hash = SHA1.HashData(buffer.AsSpan(0, read));
-                pieceBytes.AddRange(hash);
-            }
-        }
-
-        var info = new BEncodedDictionary
-        {
-            [new BEncodedString("piece length")] = new BEncodedNumber(pieceLength),
-            [new BEncodedString("pieces")] = new BEncodedString(pieceBytes.ToArray()),
-            [new BEncodedString("name")] = new BEncodedString(name),
-            [new BEncodedString("length")] = new BEncodedNumber(length)
-        };
-
-        var announceList = new BEncodedList();
-        foreach (var uri in announces.DistinctBy(u => u.AbsoluteUri))
-        {
-            announceList.Add(new BEncodedList { new BEncodedString(uri.AbsoluteUri) });
-        }
-
-        var root = new BEncodedDictionary
-        {
-            [new BEncodedString("announce")] = new BEncodedString(announces[0].AbsoluteUri),
-            [new BEncodedString("announce-list")] = announceList,
-            [new BEncodedString("creation date")] = new BEncodedNumber(DateTimeOffset.UtcNow.ToUnixTimeSeconds()),
-            [new BEncodedString("created by")] = new BEncodedString("Novolis.Transports.Torrent"),
-            [new BEncodedString("comment")] = new BEncodedString(comment ?? $"Novolis dogfood torrent for {name}"),
-            [new BEncodedString("encoding")] = new BEncodedString("UTF8"),
-            [new BEncodedString("info")] = info
-        };
+        var pieceHashes = TorrentPieceHashBuilder.BuildFromFile(filePath, pieceLength);
+        var info = TorrentSingleFileMetadataBuilder.BuildInfo(name, length, pieceLength, pieceHashes);
+        var root = TorrentSingleFileMetadataBuilder.BuildRoot(announces, info, name, comment);
 
         var encoded = root.Encode();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(torrentPath))!);

@@ -485,63 +485,28 @@ public sealed class TorrentClient : IDisposable
     /// <summary>
     ///     Listens to incoming socket messages.
     /// </summary>
-    private void Listen()
+    private void Listen() => TorrentClientListenDriver.Run(new TorrentListenBindings(this));
+
+    internal readonly struct TorrentListenBindings
     {
-        var timeout = (int)TimeSpan.FromSeconds(5).TotalMilliseconds;
-        var bufferSize = 1024 * 1024; // 1MB
-        int bytesRead;
-        var offset = 0;
-        var buffer = new byte[bufferSize];
-        TcpClient tcp;
-        TransferManager transfer;
+        private readonly TorrentClient client;
 
-        while (!this.IsDisposed &&
-               this.IsRunning)
+        internal TorrentListenBindings(TorrentClient client) => this.client = client;
+
+        internal bool IsDisposed => client.IsDisposed;
+
+        internal bool IsRunning => client.IsRunning;
+
+        internal TcpClient AcceptClient() => client.server.AcceptTcpClient();
+
+        internal void RegisterLeecher(TcpClient tcp, HandshakeMessage handshake)
         {
-            tcp = this.server.AcceptTcpClient();
-            tcp.Client.SendTimeout = timeout;
-            tcp.SendBufferSize = bufferSize;
-            tcp.Client.ReceiveTimeout = timeout;
-            tcp.ReceiveBufferSize = bufferSize;
-
-            offset = 0;
-
-            try
+            lock (((IDictionary)client.transfers).SyncRoot)
             {
-                bytesRead = tcp.GetStream().Read(buffer, 0, buffer.Length);
-
-                if (bytesRead > 0)
-                {
-                    var decoded = false;
-                    foreach (var message in PeerMessage.Decode(buffer, ref offset, bytesRead))
-                        if (message is HandshakeMessage hs)
-                        {
-                            decoded = true;
-                            lock (((IDictionary)this.transfers).SyncRoot)
-                            {
-                                if (this.transfers.TryGetValue(hs.InfoHash, out transfer))
-                                    transfer.AddLeecher(tcp, hs.PeerId);
-                                else
-                                    Debug.WriteLine($"invalid torrent info hash: {hs.InfoHash} received");
-                            }
-                        }
-
-                    if (!decoded)
-                        tcp.Close();
-                }
+                if (client.transfers.TryGetValue(handshake.InfoHash, out var transfer))
+                    transfer.AddLeecher(tcp, handshake.PeerId);
                 else
-                {
-                    tcp.Close();
-                }
-            }
-            catch (IOException ex)
-            {
-                // something is wrong with remote peer -> ignore it
-                Debug.WriteLine($"could not read stream from {tcp.Client.RemoteEndPoint}: {ex.Message}");
-
-                // close the connection
-                tcp.Close();
-                tcp = null;
+                    Debug.WriteLine($"invalid torrent info hash: {handshake.InfoHash} received");
             }
         }
     }

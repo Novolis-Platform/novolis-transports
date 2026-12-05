@@ -122,62 +122,28 @@ public class PieceMessage : PeerMessage
     public static bool TryDecode(byte[] buffer, ref int offsetFrom, int offsetTo, out PieceMessage message,
         out bool isIncomplete, byte[] destination = null)
     {
-        int messageLength;
-        byte messageId;
-        int pieceIndex;
-        int blockOffset;
-        var blockDataLength = 0;
-        var destinationOffset = 0;
-        var offsetFrom2 = offsetFrom;
-
         message = null;
         isIncomplete = false;
+        if (!PieceMessagePayloadDecoder.TryDecode(buffer, ref offsetFrom, offsetTo, MessageId, out var pieceIndex, out var blockOffset, out var blockDataLength, out isIncomplete))
+            return false;
 
-        if (buffer != null &&
-            buffer.Length > offsetFrom2 + MessageLengthLength + MessageIdLength + PieiceIndexLength +
-            BlockOffsetLength &&
-            offsetFrom2 >= 0 &&
-            offsetFrom2 < buffer.Length &&
-            offsetTo >= offsetFrom2 &&
-            offsetTo <= buffer.Length)
+        destination = ResolveDestination(destination, blockDataLength, blockOffset, out var destinationOffset);
+        Copy(buffer, offsetFrom, destination, ref destinationOffset, blockDataLength);
+        message = new PieceMessage(pieceIndex, blockOffset, blockDataLength, destination);
+        offsetFrom += blockDataLength;
+        return true;
+    }
+
+    private static byte[] ResolveDestination(byte[]? destination, int blockDataLength, int blockOffset, out int destinationOffset)
+    {
+        if (destination is null)
         {
-            messageLength = ReadInt(buffer, ref offsetFrom2);
-            messageId = ReadByte(buffer, ref offsetFrom2);
-            pieceIndex = ReadInt(buffer, ref offsetFrom2);
-            blockOffset = ReadInt(buffer, ref offsetFrom2);
-            blockDataLength = messageLength - MessageIdLength - PieiceIndexLength - BlockOffsetLength;
-
-            if (messageLength > MessageIdLength + PieiceIndexLength + BlockOffsetLength &&
-                messageId == MessageId &&
-                pieceIndex >= 0 &&
-                blockOffset >= 0 &&
-                blockDataLength >= 0)
-            {
-                if (offsetFrom2 + blockDataLength <= offsetTo)
-                {
-                    if (destination == null)
-                    {
-                        destination = new byte[blockDataLength];
-                        destinationOffset = 0;
-                    }
-                    else
-                    {
-                        destinationOffset = blockOffset;
-                    }
-
-                    Copy(buffer, offsetFrom2, destination, ref destinationOffset, blockDataLength);
-
-                    message = new PieceMessage(pieceIndex, blockOffset, blockDataLength, destination);
-                    offsetFrom = offsetFrom2 + blockDataLength;
-                }
-                else
-                {
-                    isIncomplete = true;
-                }
-            }
+            destinationOffset = 0;
+            return new byte[blockDataLength];
         }
 
-        return message != null;
+        destinationOffset = blockOffset;
+        return destination;
     }
 
     /// <summary>

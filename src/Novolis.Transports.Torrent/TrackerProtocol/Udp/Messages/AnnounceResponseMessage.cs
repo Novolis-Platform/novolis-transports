@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using Novolis.Transports.Torrent.TrackerProtocol.Udp;
 using DefensiveProgrammingFramework;
 
 namespace Novolis.Transports.Torrent.TrackerProtocol.Udp.Messages;
@@ -125,50 +126,8 @@ public class AnnounceResponseMessage : TrackerMessage
     /// <returns>
     ///     True if decoding was successful; false otherwise.
     /// </returns>
-    public static bool TryDecode(byte[] buffer, int offset, out AnnounceResponseMessage message)
-    {
-        int action;
-        int transactionId;
-        int interval;
-        int leechers;
-        int seeders;
-        IPEndPoint endpoint;
-        IDictionary<string, IPEndPoint> peers = new Dictionary<string, IPEndPoint>();
-
-        message = null;
-
-        if (buffer != null &&
-            buffer.Length >= offset + ActionLength + TransactionIdLength + IntervalLength + LeechersLength +
-            SeedersLength &&
-            offset >= 0)
-        {
-            action = ReadInt(buffer, ref offset);
-            transactionId = ReadInt(buffer, ref offset);
-            interval = ReadInt(buffer, ref offset);
-            leechers = ReadInt(buffer, ref offset);
-            seeders = ReadInt(buffer, ref offset);
-
-            if (action == (int)TrackingAction.Announce &&
-                transactionId >= 0 &&
-                interval > 0 &&
-                leechers >= 0 &&
-                seeders >= 0)
-            {
-                while (offset <= buffer.Length - IpAddressLength - PortLength)
-                {
-                    endpoint = ReadEndpoint(buffer, ref offset);
-
-                    if (!peers.ContainsKey(endpoint.Address.ToString()))
-                        peers.Add(endpoint.Address.ToString(), endpoint);
-                }
-
-                message = new AnnounceResponseMessage(transactionId, TimeSpan.FromSeconds(interval), leechers, seeders,
-                    peers.Values);
-            }
-        }
-
-        return message != null;
-    }
+    public static bool TryDecode(byte[] buffer, int offset, out AnnounceResponseMessage message) =>
+        UdpAnnounceResponseDecoder.TryDecode(buffer, offset, out message);
 
     /// <summary>
     ///     Encodes the message.

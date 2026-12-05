@@ -1,5 +1,6 @@
 using DefensiveProgrammingFramework;
 using Novolis.Transports.Torrent.PeerWireProtocol.Messages;
+using Novolis.Transports.Torrent.TrackerProtocol.Udp;
 
 namespace Novolis.Transports.Torrent.TrackerProtocol.Udp.Messages;
 
@@ -47,78 +48,6 @@ public abstract class TrackerMessage : Message
     /// <returns>
     ///     True if message was successfully decoded; false otherwise.
     /// </returns>
-    public static bool TryDecode(byte[] buffer, int offset, MessageType messageType, out TrackerMessage message)
-    {
-        int action;
-
-        message = null;
-
-        if (buffer.IsNotNullOrEmpty())
-        {
-            action = messageType == MessageType.Request ? ReadInt(buffer, ref offset) : ReadInt(buffer, ref offset);
-            offset = 0;
-
-            if (action == (int)TrackingAction.Connect)
-            {
-                if (messageType == MessageType.Request)
-                {
-                    ConnectMessage message2;
-                    ConnectMessage.TryDecode(buffer, offset, out message2);
-
-                    message = message2;
-                }
-                else
-                {
-                    ConnectResponseMessage message2;
-                    ConnectResponseMessage.TryDecode(buffer, offset, out message2);
-
-                    message = message2;
-                }
-            }
-            else if (action == (int)TrackingAction.Announce)
-            {
-                if (messageType == MessageType.Request)
-                {
-                    AnnounceMessage message2;
-                    AnnounceMessage.TryDecode(buffer, offset, out message2);
-
-                    message = message2;
-                }
-                else
-                {
-                    AnnounceResponseMessage message2;
-                    AnnounceResponseMessage.TryDecode(buffer, offset, out message2);
-
-                    message = message2;
-                }
-            }
-            else if (action == (int)TrackingAction.Scrape)
-            {
-                if (messageType == MessageType.Request)
-                {
-                    ScrapeMessage message2;
-                    ScrapeMessage.TryDecode(buffer, offset, out message2);
-
-                    message = message2;
-                }
-                else
-                {
-                    ScrapeResponseMessage message2;
-                    ScrapeResponseMessage.TryDecode(buffer, offset, out message2);
-
-                    message = message2;
-                }
-            }
-            else if (action == (int)TrackingAction.Error)
-            {
-                ErrorMessage message2;
-                ErrorMessage.TryDecode(buffer, offset, out message2);
-
-                message = message2;
-            }
-            // could not decode UDP message
-        }
-
-        return message != null;
-    }
+    public static bool TryDecode(byte[] buffer, int offset, MessageType messageType, out TrackerMessage message) =>
+        UdpTrackerMessageDispatcher.TryDecode(buffer, offset, messageType, out message);
 }

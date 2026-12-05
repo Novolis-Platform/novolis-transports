@@ -160,54 +160,21 @@ public class HandshakeMessage : PeerMessage
     public static bool TryDecode(byte[] buffer, ref int offsetFrom, int offsetTo, out HandshakeMessage message,
         out bool isIncomplete)
     {
-        byte protocolStringLength;
-        string protocolString;
-        bool supportsExtendedMessaging;
-        bool supportsFastPeer;
-        string infoHash;
-        string peerId;
-
         message = null;
-        isIncomplete = false;
+        if (!HandshakeMessagePayloadDecoder.TryDecode(
+                buffer,
+                ref offsetFrom,
+                offsetTo,
+                out var protocolString,
+                out var supportsExtendedMessaging,
+                out var supportsFastPeer,
+                out var infoHash,
+                out var peerId,
+                out isIncomplete))
+            return false;
 
-        if (buffer != null &&
-            buffer.Length > offsetFrom + NameLengthLength + ReservedLength + InfoHashLength + PeerIdLength &&
-            offsetFrom >= 0 &&
-            offsetTo >= offsetFrom &&
-            offsetTo <= buffer.Length)
-        {
-            protocolStringLength = ReadByte(buffer, ref offsetFrom); // first byte is length
-
-            if (buffer.Length >= offsetFrom + protocolStringLength + ReservedLength + InfoHashLength + PeerIdLength)
-            {
-                protocolString = ReadString(buffer, ref offsetFrom, protocolStringLength);
-
-                // increment offset first so that the indices are consistent between Encoding and Decoding
-                offsetFrom += ReservedLength;
-
-                supportsExtendedMessaging = (ExtendedMessagingFlag & buffer[offsetFrom - 3]) == ExtendedMessagingFlag;
-                supportsFastPeer = (FastPeersFlag & buffer[offsetFrom - 1]) == FastPeersFlag;
-
-                infoHash = ReadBytes(buffer, ref offsetFrom, 20).ToHexaDecimalString();
-                peerId = ToPeerId(ReadBytes(buffer, ref offsetFrom, 20));
-
-                if (protocolStringLength == 19 &&
-                    protocolString == ProtocolName &&
-                    infoHash.Length == 40 &&
-                    peerId != null &&
-                    peerId.Length >= 20 &&
-                    peerId.IsNotNullOrEmpty())
-                {
-                    if (offsetFrom <= offsetTo)
-                        message = new HandshakeMessage(infoHash, peerId, protocolString, supportsFastPeer,
-                            supportsExtendedMessaging);
-                    else
-                        isIncomplete = true;
-                }
-            }
-        }
-
-        return message != null;
+        message = new HandshakeMessage(infoHash, peerId, protocolString, supportsFastPeer, supportsExtendedMessaging);
+        return true;
     }
 
     /// <summary>
